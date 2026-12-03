@@ -9,6 +9,8 @@ struct AgentTabBar: View {
     @Binding var columnVisibility: NavigationSplitViewVisibility
 
     private var agents: [Agent] { appState.store.agents(in: folder.id) }
+    /// The tab being dragged; tabs reorder live as it passes over them.
+    @State private var draggingID: Agent.ID?
 
     var body: some View {
         HStack(spacing: 0) {
@@ -28,6 +30,11 @@ struct AgentTabBar: View {
                         ForEach(agents) { agent in
                             AgentTabView(agent: agent, isActive: appState.selectedAgent?.id == agent.id)
                                 .id(agent.id)
+                                .onDrag {
+                                    draggingID = agent.id
+                                    return NSItemProvider(object: agent.id.uuidString as NSString)
+                                }
+                                .onDrop(of: [.text], delegate: TabDropDelegate(target: agent, draggingID: $draggingID, appState: appState))
                         }
                     }
                     // As wide as the edge fades, so a fully scrolled tab isn't faded.
@@ -59,6 +66,33 @@ struct AgentTabBar: View {
         .frame(height: 34)
         .background(Chrome.background)
         .overlay(alignment: .bottom) { Chrome.hairline.frame(height: 1) }
+    }
+}
+
+/// Live reorder: entering another tab moves the dragged one into its slot.
+@MainActor
+private struct TabDropDelegate: DropDelegate {
+    let target: Agent
+    @Binding var draggingID: Agent.ID?
+    let appState: AppState
+
+    func validateDrop(info: DropInfo) -> Bool { draggingID != nil }
+
+    func dropEntered(info: DropInfo) {
+        guard let draggingID, draggingID != target.id else { return }
+        let agents = appState.store.agents(in: target.folderID)
+        guard let from = agents.firstIndex(where: { $0.id == draggingID }),
+              let to = agents.firstIndex(where: { $0.id == target.id }) else { return }
+        withAnimation(.easeInOut(duration: 0.15)) {
+            appState.moveAgents(in: target.folderID, fromOffsets: IndexSet(integer: from), toOffset: to > from ? to + 1 : to)
+        }
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
+
+    func performDrop(info: DropInfo) -> Bool {
+        draggingID = nil
+        return true
     }
 }
 
@@ -177,68 +211,68 @@ private struct AgentTabView: View {
     }
 
     var body: some View {
-        Button {
-            appState.selectAgent(agent)
-        } label: {
-            HStack(spacing: 6) {
-                StatusOrb(status: status)
-                Image(systemName: preset.icon)
-                    .font(.caption)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(displayTitle)
-                        .font(.callout)
-                        .lineLimit(1)
-                    // One line, so the 34 pt bar never grows a third row.
-                    if subtitle != nil || hotUsage != nil {
-                        HStack(spacing: 6) {
-                            if let subtitle {
-                                Text(subtitle).foregroundStyle(.secondary)
-                            }
-                            if let hot = hotUsage {
-                                // Not orange: that means "needs you".
-                                Label("CPU \(hot.cpuLabel), \(hot.memoryLabel)", systemImage: "speedometer")
-                                    .labelStyle(.titleAndIcon)
-                                    .monospacedDigit()
-                                    .foregroundStyle(.secondary)
-                            }
+        // Not a Button: on macOS a Button swallows the mouse drag, so `.onDrag` never starts.
+        HStack(spacing: 6) {
+            StatusOrb(status: status)
+            Image(systemName: preset.icon)
+                .font(.caption)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(displayTitle)
+                    .font(.callout)
+                    .lineLimit(1)
+                // One line, so the 34 pt bar never grows a third row.
+                if subtitle != nil || hotUsage != nil {
+                    HStack(spacing: 6) {
+                        if let subtitle {
+                            Text(subtitle).foregroundStyle(.secondary)
                         }
-                        .font(.caption2)
-                        .lineLimit(1)
+                        if let hot = hotUsage {
+                            // Not orange: that means "needs you".
+                            Label("CPU \(hot.cpuLabel), \(hot.memoryLabel)", systemImage: "speedometer")
+                                .labelStyle(.titleAndIcon)
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                        }
                     }
-                }
-                // Close = kill, instantly, no confirmation (user's call).
-                Button {
-                    appState.killAgent(agent)
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.caption2.weight(.bold))
-                        .frame(width: 16, height: 16)
-                        .background(Circle().fill(Color.primary.opacity(closeHovering ? 0.15 : 0)))
-                        .contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .onHover { closeHovering = $0 }
-                .opacity(isActive || isHovering ? 1 : 0)
-                .help("Kill agent")
-            }
-            .padding(.leading, 10)
-            .padding(.trailing, 6)
-            .padding(.vertical, 3)
-            .frame(minWidth: 90, maxWidth: 240, minHeight: 26)
-            .background(
-                RoundedRectangle(cornerRadius: 6)
-                    .fill(isActive ? Color.primary.opacity(0.08) : (isHovering ? Color.primary.opacity(0.05) : .clear))
-            )
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(isActive ? Chrome.cardBorder : .clear))
-            .overlay(alignment: .bottom) {
-                if status == .running {
-                    let animated = appState.store.animateRunningTabs
-                    RunningIndicator(animated: animated).id(animated) // fresh onAppear when toggled
+                    .font(.caption2)
+                    .lineLimit(1)
                 }
             }
-            .contentShape(Rectangle())
+            // Close = kill, instantly, no confirmation (user's call).
+            Button {
+                appState.killAgent(agent)
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.caption2.weight(.bold))
+                    .frame(width: 16, height: 16)
+                    .background(Circle().fill(Color.primary.opacity(closeHovering ? 0.15 : 0)))
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .onHover { closeHovering = $0 }
+            .opacity(isActive || isHovering ? 1 : 0)
+            .help("Kill agent")
         }
-        .buttonStyle(.plain)
+        .padding(.leading, 10)
+        .padding(.trailing, 6)
+        .padding(.vertical, 3)
+        .frame(minWidth: 90, maxWidth: 240, minHeight: 26)
+        .background(
+            RoundedRectangle(cornerRadius: 6)
+                .fill(isActive ? Color.primary.opacity(0.08) : (isHovering ? Color.primary.opacity(0.05) : .clear))
+        )
+        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(isActive ? Chrome.cardBorder : .clear))
+        .overlay(alignment: .bottom) {
+            if status == .running {
+                let animated = appState.store.animateRunningTabs
+                RunningIndicator(animated: animated).id(animated) // fresh onAppear when toggled
+            }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { appState.selectAgent(agent) }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { appState.selectAgent(agent) }
         .foregroundStyle(isActive ? .primary : .secondary)
         .onHover { isHovering = $0 }
         .help(tooltip)
