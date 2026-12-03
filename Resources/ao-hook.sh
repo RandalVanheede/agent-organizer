@@ -4,7 +4,7 @@
 # Reads Claude's hook JSON on stdin and drops one event file for the app to
 # pick up. No-op unless this claude runs inside an Agent Organizer tmux pane,
 # so it never fires for sessions started elsewhere.
-case "${TMUX:-}" in
+case "${AO_TMUX:-${TMUX:-}}" in # TMUX: panes started before AO_TMUX existed
   *"Agent Organizer/tmux.sock"*) ;;
   *) cat >/dev/null 2>&1; exit 0 ;;
 esac

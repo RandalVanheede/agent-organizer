@@ -10,7 +10,7 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 // AO_SESSION is set only in the app's remote panes; local panes run on the app's tmux socket.
-const PROBE = `if [ -n "$AO_SESSION" ] && [ -x "$HOME/.cache/agent-organizer/bin/ao-hook" ]; then echo remote; else case "$TMUX" in *"Agent Organizer/tmux.sock"*) [ -x "$HOME/Library/Application Support/Agent Organizer/bin/ao-hook" ] && echo mac ;; esac; fi`;
+const PROBE = `if [ -n "$AO_SESSION" ] && [ -x "$HOME/.cache/agent-organizer/bin/ao-hook" ]; then echo remote; else case "\${AO_TMUX:-$TMUX}" in *"Agent Organizer/tmux.sock"*) [ -x "$HOME/Library/Application Support/Agent Organizer/bin/ao-hook" ] && echo mac ;; esac; fi`;
 const HOOK = {
 	mac: '"$HOME/Library/Application Support/Agent Organizer/bin/ao-hook"',
 	remote: '"$HOME/.cache/agent-organizer/bin/ao-hook"',

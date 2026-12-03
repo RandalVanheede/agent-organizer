@@ -20,13 +20,61 @@ final class TmuxController: Sendable {
         self.confPath = Bundle.main.path(forResource: "tmux", ofType: "conf")
     }
 
+    /// For every tmux client we start. -N: a client never starts the server
+    /// itself (new-session and attach-session otherwise do); see `ensureServer`.
+    var baseArgs: [String] { ["-N", "-S", socketPath] + (confPath.map { ["-f", $0] } ?? []) }
+
     @discardableResult
     private func run(_ args: [String]) -> (status: Int32, output: String) {
-        var fullArgs = ["-S", socketPath]
-        if let confPath {
-            fullArgs += ["-f", confPath]
+        Self.exec(tmuxBinary, baseArgs + args)
+    }
+
+    /// Starts the server as its own launchd job (`tmux -D`) when none is running.
+    ///
+    /// A server forked by one of our clients lives in this app instance's
+    /// coalition. Once the instance is gone (relaunch, update), loginwindow
+    /// takes any app started in a pane (an agent's headless Chrome) for that
+    /// coalition's application, and ~30 s after it exits force-quits its
+    /// "subordinate processes": the server and every agent. Reproduced on a
+    /// scratch socket; `log show` has "quitOrKillSubordinateProcesses" at each
+    /// death. As the leader of its own coalition the server outlives all that.
+    func ensureServer() {
+        let probe = run(["list-sessions"])
+        // Only when there is none: a wedged one still owns the socket (recoverIfWedged).
+        guard probe.status != 0, probe.output.contains("no server running") || probe.output.contains("error connecting") else { return }
+        let label = (Bundle.main.bundleIdentifier ?? "randalv.agent-organizer") + ".tmux"
+        let domain = "gui/\(getuid())"
+        let plistURL = Store.appSupportDirectory().appendingPathComponent("tmux-server.plist")
+        let job: [String: Any] = [
+            "Label": label,
+            "ProgramArguments": [tmuxBinary] + baseArgs.dropFirst() + ["-D"],
+            // What a forked server would have inherited: panes start from it.
+            "EnvironmentVariables": Self.environment,
+            "RunAtLoad": true,
+            "ProcessType": "Interactive", // not throttled like a background job
+        ]
+        var started = false
+        if let data = try? PropertyListSerialization.data(fromPropertyList: job, format: .xml, options: 0),
+           FileManager.default.createFile(atPath: plistURL.path, contents: data, attributes: [.posixPermissions: 0o600]) {
+            Self.exec("/bin/launchctl", ["bootout", "\(domain)/\(label)"]) // a dead job keeps its label
+            for _ in 0..<15 where !started { // bootout finishes on its own time; so does the socket
+                if Self.exec("/bin/launchctl", ["print", "\(domain)/\(label)"]).status != 0 {
+                    Self.exec("/bin/launchctl", ["bootstrap", domain, plistURL.path])
+                }
+                Thread.sleep(forTimeInterval: 0.2)
+                started = run(["list-sessions"]).status == 0
+            }
+            // launchd has read it; it holds a copy of our environment.
+            try? FileManager.default.removeItem(at: plistURL)
         }
-        return Self.exec(tmuxBinary, fullArgs + args)
+        HookLog.write("tmux server \(started ? "started as launchd job \(label)" : "could not start under launchd, forking it instead")")
+        // exit-empty is off in tmux.conf, so this one stays up too.
+        if !started { Self.exec(tmuxBinary, Array(baseArgs.dropFirst()) + ["start-server"]) }
+    }
+
+    /// The server takes default-shell (the `$SHELL` in tmux.conf's default-command) from this.
+    private static var environment: [String: String] {
+        ProcessInfo.processInfo.environment.merging(["SHELL": TmuxPaths.loginShell()]) { _, new in new }
     }
 
     @discardableResult
@@ -34,8 +82,7 @@ final class TmuxController: Sendable {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: path)
         process.arguments = args
-        // tmux.conf's `default-command "$SHELL -l"` expands from the server's env.
-        process.environment = ProcessInfo.processInfo.environment.merging(["SHELL": TmuxPaths.loginShell()]) { _, new in new }
+        process.environment = environment
 
         let outPipe = Pipe()
         process.standardOutput = outPipe
@@ -102,7 +149,7 @@ final class TmuxController: Sendable {
 
     func sourceFile(_ path: String) {
         let (status, output) = run(["source-file", path])
-        if status != 0 { HookLog.write("user tmux.conf failed: \(output)") }
+        if status != 0 { HookLog.write("tmux source-file \(path) failed: \(output)") }
     }
 
     func sessionExists(_ name: String) -> Bool {
@@ -124,6 +171,7 @@ final class TmuxController: Sendable {
     /// starts up).
     func ensureSession(name: String, cwd: URL, command: String?, paneCommand: String? = nil) -> Bool {
         if sessionExists(name) { return true }
+        ensureServer()
         let (status, _) = run(["new-session", "-d", "-s", name, "-c", cwd.path, "-x", "200", "-y", "50"] + (paneCommand.map { [$0] } ?? []))
         guard status == 0 else { return false }
         if let command, !command.isEmpty {

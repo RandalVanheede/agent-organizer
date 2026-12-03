@@ -33,7 +33,7 @@ final class TerminalCache {
         // Never create the session here: this runs inside a SwiftUI update,
         // and a stale agent (just killed) would resurrect as an orphan.
         // Sessions are created by `AppState.createAgent` only.
-        let args = ["-S", tmux.socketPath] + (tmux.confPath.map { ["-f", $0] } ?? []) + ["attach-session", "-t", agent.tmuxSession]
+        let args = tmux.baseArgs + ["attach-session", "-t", agent.tmuxSession]
         view.startProcess(executable: tmux.tmuxBinary, args: args)
 
         views[agent.id] = view

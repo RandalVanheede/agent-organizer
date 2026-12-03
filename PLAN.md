@@ -253,3 +253,8 @@ Optional floating panel (`UI/AgentHuddle.swift`, Preferences › Notifications, 
 2. Default scan depth for container folders: 1.
 3. Sidebar: flat "folder → agents" with cwd badges (proposed) vs nested "folder → repo → agents".
 4. Hidden agents stay attached (default) vs auto‑detach after N min.
+
+
+## tmux server deaths (fixed, Dec 2026)
+
+Symptom: every agent gone at once, "[server exited]" in all tabs, a few times a week. Cause: the server was a daemon forked by the app's first tmux client, so it sat in that app instance's macOS coalition. After the app was relaunched or updated the coalition had no application left; the next app an agent started in a pane (headless Chrome from a test or screenshot) became its application in loginwindow's eyes, and ~30 s after that Chrome exited loginwindow force-quit its "subordinate processes", SIGTERMing the server. Fix: the server is its own launchd job (`tmux -D`), clients run with `-N`. Details in CLAUDE.md › Server lifetime. A server started by an older build keeps the old behaviour until it next stops.

@@ -16,7 +16,7 @@ import type { Register, EngineInterface } from 'claude-code'
 const MAC_HOOK = '$HOME/Library/Application Support/Agent Organizer/bin/ao-hook'
 const REMOTE_HOOK = '$HOME/.cache/agent-organizer/bin/ao-hook'
 // AO_SESSION is set only in the app's remote panes.
-const PROBE = `if [ -n "$AO_SESSION" ] && [ -x "${REMOTE_HOOK}" ]; then echo remote; else case "$TMUX" in *"Agent Organizer/tmux.sock"*) [ -x "${MAC_HOOK}" ] && echo mac ;; esac; fi`
+const PROBE = `if [ -n "$AO_SESSION" ] && [ -x "${REMOTE_HOOK}" ]; then echo remote; else case "\${AO_TMUX:-$TMUX}" in *"Agent Organizer/tmux.sock"*) [ -x "${MAC_HOOK}" ] && echo mac ;; esac; fi`
 const NOTIFY = 'mcp__agent-organizer__notify'
 
 let where: '' | 'mac' | 'remote' = ''

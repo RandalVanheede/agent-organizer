@@ -66,12 +66,8 @@ final class TmuxControlModeClient {
         // stay attached forever (and can wedge the server; see recoverIfWedged).
         tmux.killOrphanedControlClients(session: Self.hiddenSessionName)
 
-        var args = ["-S", tmux.socketPath]
-        if let conf = tmux.confPath { args += ["-f", conf] }
-        args += ["-C", "attach-session", "-t", Self.hiddenSessionName]
-
         process.executableURL = URL(fileURLWithPath: tmux.tmuxBinary)
-        process.arguments = args
+        process.arguments = tmux.baseArgs + ["-C", "attach-session", "-t", Self.hiddenSessionName]
 
         // Kept open for the process lifetime: EOF on stdin = detach request.
         let stdinPipe = Pipe()

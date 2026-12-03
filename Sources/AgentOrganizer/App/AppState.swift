@@ -1028,6 +1028,9 @@ final class AppState {
     /// conf (re-sourced each launch so edits apply without killing agents).
     func applyTmuxSettings() {
         guard let tmux else { return }
+        // -f only applies when the server starts: a server that outlived an
+        // app update would keep the old bundled conf forever.
+        if let conf = tmux.confPath { tmux.sourceFile(conf) }
         tmux.setGlobalOption("history-limit", String(store.scrollbackLines))
         let userConf = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/agent-organizer/tmux.conf")
         if FileManager.default.fileExists(atPath: userConf.path) { tmux.sourceFile(userConf.path) }
