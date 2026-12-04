@@ -40,6 +40,8 @@ struct FolderRowView: View {
                 }
             }
             Divider()
+            Button("Kill All Agents", role: .destructive) { appState.killAllAgents(in: folder.id) }
+                .disabled(agentCount == 0)
             Button("Remove Folder", role: .destructive) { appState.requestRemoveFolder(folder) }
         }
     }

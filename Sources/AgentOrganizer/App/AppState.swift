@@ -881,7 +881,7 @@ final class AppState {
     /// Closing a tab is undoable for a few seconds: the record and tab go
     /// away now, the session only after the grace period (or on quit).
     /// An agent whose session already ended is removed right away.
-    func killAgent(_ agent: Agent) {
+    func killAgent(_ agent: Agent, toast: Bool = true) {
         let host = store.folder(agent.folderID)?.host
         let alreadyEnded = agentStatuses[agent.id] == .exited
         let nextAgentID = store.agents.firstIndex { $0.id == agent.id }
@@ -906,8 +906,21 @@ final class AppState {
             self?.finalizeKill(agent.id)
         }
         pendingKills[agent.id] = PendingKill(agent: agent, index: index, nextAgentID: nextAgentID, host: host, task: task)
+        guard toast else { return }
         ToastCenter.shared.show(title: "Killed \(title)", body: "Click to undo.", icon: "arrow.uturn.backward") { [weak self] in
             self?.undoKill(agent.id)
+        }
+    }
+
+    /// Folder context menu: every agent in the folder, one toast undoes all.
+    func killAllAgents(in folderID: Folder.ID) {
+        let agents = store.agents(in: folderID)
+        guard !agents.isEmpty else { return }
+        for agent in agents { killAgent(agent, toast: false) }
+        let ids = agents.map(\.id)
+        ToastCenter.shared.show(title: "Killed \(agents.count) agent\(agents.count == 1 ? "" : "s")", body: "Click to undo.", icon: "arrow.uturn.backward") { [weak self] in
+            // Reverse: each undo reinserts before the agent that followed it.
+            for id in ids.reversed() { self?.undoKill(id) }
         }
     }
 
