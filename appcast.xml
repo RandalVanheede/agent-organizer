@@ -4,13 +4,13 @@
     <title>Agent Organizer</title>
     <link>https://github.com/RandalVanheede/agent-organizer</link>
     <item>
-      <title>Version 1.4.6</title>
-      <pubDate>Thu, 03 Dec 2026 14:42:16 +0000</pubDate>
-      <sparkle:version>62</sparkle:version>
-      <sparkle:shortVersionString>1.4.6</sparkle:shortVersionString>
+      <title>Version 1.4.7</title>
+      <pubDate>Fri, 04 Dec 2026 08:44:05 +0000</pubDate>
+      <sparkle:version>65</sparkle:version>
+      <sparkle:shortVersionString>1.4.7</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <sparkle:releaseNotesLink>https://github.com/RandalVanheede/agent-organizer/releases/tag/v1.4.6</sparkle:releaseNotesLink>
-      <enclosure url="https://github.com/RandalVanheede/agent-organizer/releases/download/v1.4.6/AgentOrganizer-1.4.6.dmg" sparkle:edSignature="u7ikTkMWr55eKKAe1qGzNsvtLs5ue8WGDbwWS3FBojktkWHmhgHx1EBn9Hxnrcw3Flcpbf+a1kO5Bq5ks79JDQ==" length="4805219" type="application/octet-stream"/>
+      <sparkle:releaseNotesLink>https://github.com/RandalVanheede/agent-organizer/releases/tag/v1.4.7</sparkle:releaseNotesLink>
+      <enclosure url="https://github.com/RandalVanheede/agent-organizer/releases/download/v1.4.7/AgentOrganizer-1.4.7.dmg" sparkle:edSignature="T/gsgNSINnkvPR80RMry4yYif1Foy083m8bnXYmT3/blnFBERw4ZBiEbO5Is5gXA1Cl+0u6LFaWpL8KIv+VHAw==" length="4807508" type="application/octet-stream"/>
     </item>
   </channel>
 </rss>
