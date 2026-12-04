@@ -65,6 +65,7 @@ set -sa terminal-overrides ",xterm-256color:RGB"
 set -g default-command "$SHELL -l"
 set -g status off
 set -g mouse on
+# + WheelUpPane/WheelDownPane send Up/Down in alternate-screen apps without mouse mode (nano, less)
 set -g history-limit 50000
 set -sg escape-time 0
 set -g focus-events on
@@ -126,7 +127,7 @@ Folder re‑scan: on `DispatchSource` write event on the folder dir (debounced 5
 
 ## 6. UI (revised after first real use)
 
-- `NavigationSplitView`. **Sidebar = folders only, A‑Z, acting as vertical tabs** (`List(selection:)`, one row per folder, no nested agents). Row shows kind icon, name, branch badge (repo folders), agent‑count badge, red dot if any agent's session has exited. Right‑click: New Agent, Rescan, Reveal in Finder, Remove Folder. "Unmanaged Sessions" section at the bottom when orphaned tmux sessions exist. Segmented toggle at the sidebar bottom: *Show all* / *Open agents only* (hides folders with no agents; persisted as `sidebarOpenAgentsOnly`).
+- `NavigationSplitView`. **Sidebar = folders only, A‑Z, acting as vertical tabs** (`List(selection:)`, one row per folder, no nested agents). Row shows kind icon, name, branch badge (repo folders), agent‑count badge, red dot if any agent's session has exited. Right‑click: New Agent, Rescan, Reveal in Finder, Kill All Agents (one undo toast for all), Remove Folder. "Unmanaged Sessions" section at the bottom when orphaned tmux sessions exist. Segmented toggle at the sidebar bottom: *Show all* / *Open agents only* (hides folders with no agents; persisted as `sidebarOpenAgentsOnly`).
 - Sidebar collapsed (`columnVisibility == .detailOnly`) → a folder dropdown (`FolderSwitcherMenu`) appears in the title bar listing only folders with open agents (agent count, bell icon when attention is flagged).
 - **Canvas (detail) = horizontal agent tabs across the top + the active agent's terminal below.** Tabs show status dot, tool icon, title (custom → live tmux title → tool name), and `cwd · branch` subtitle when not at folder root. Trailing `+` creates an agent. Right‑click a tab: Restart, Rename, Open Side‑by‑Side, Move Left/Right, Kill; tabs also reorder by dragging (live, `TabDropDelegate`). Each folder remembers its active tab; folder + tab selection persist across launches.
 - `TerminalHostView` (`NSViewRepresentable`) swaps in a **cached** `LocalProcessTerminalView` per agent from `TerminalCache`. Attach happens on first display; views stay alive for the app's lifetime. Never auto‑detached.

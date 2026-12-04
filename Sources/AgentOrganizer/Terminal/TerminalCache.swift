@@ -23,6 +23,7 @@ final class TerminalCache {
 
         let view = AOTerminalView(frame: .zero)
         view.sessionName = agent.tmuxSession
+        view.tmux = tmux
         view.store = store
         applySettings(to: view)
         view.applyTheme(for: NSApp.effectiveAppearance)
@@ -97,6 +98,12 @@ final class AOTerminalView: LocalProcessTerminalView {
     weak var store: Store?
     /// The agent's tmux session (set at creation); keys the opener token.
     var sessionName: String?
+    var tmux: TmuxController?
+    /// A click may have started a tmux mouse selection (copy mode); the next
+    /// typed key checks and leaves it first, as a normal terminal would.
+    private var mayBeInCopyMode = false
+    /// Replies and mouse reports SwiftTerm sends itself, not typed input.
+    private var sendingTerminalReply = false
     /// ssh host when this agent lives in a remote folder (set by the host view).
     var remoteHost: String? {
         didSet {
@@ -169,10 +176,51 @@ final class AOTerminalView: LocalProcessTerminalView {
         return true
     }
 
+    override func mouseDown(with event: NSEvent) {
+        super.mouseDown(with: event)
+        mayBeInCopyMode = true
+    }
+
+    override func send(source: Terminal, data: ArraySlice<UInt8>) {
+        sendingTerminalReply = true
+        defer { sendingTerminalReply = false }
+        super.send(source: source, data: data)
+    }
+
+    override func send(source: TerminalView, data: ArraySlice<UInt8>) {
+        if mayBeInCopyMode, !sendingTerminalReply, let tmux, let sessionName {
+            mayBeInCopyMode = false
+            tmux.cancelCopyMode(session: sessionName)
+        }
+        super.send(source: source, data: data)
+    }
+
+    /// The selection usually lives in tmux, not SwiftTerm (see tmux.conf).
+    override func copy(_ sender: Any) {
+        if selectionActive { return super.copy(sender) }
+        copyTmuxSelection()
+    }
+
+    private func copyTmuxSelection() {
+        guard let tmux, let sessionName else { return }
+        tmux.copySelection(session: sessionName)
+    }
+
+    override func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool {
+        item.action == #selector(copy(_:)) || super.validateUserInterfaceItem(item)
+    }
+
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         // ⌃V is Claude Code's image-paste key; same upload in remote tabs.
         if event.type == .keyDown, event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .control,
            event.charactersIgnoringModifiers == "v", pasteUploadingToRemote() {
+            return true
+        }
+        // ⌘C with only a tmux selection: the Edit menu's Copy never reaches
+        // copy(_:) then (the menu item stays disabled), so handle it here.
+        if event.type == .keyDown, event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
+           event.charactersIgnoringModifiers == "c", !selectionActive, tmux != nil {
+            copyTmuxSelection()
             return true
         }
         guard event.type == .keyDown, let store,

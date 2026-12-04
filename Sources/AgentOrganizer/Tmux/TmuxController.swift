@@ -195,6 +195,18 @@ final class TmuxController: Sendable {
         }
     }
 
+    /// ⌘C with no SwiftTerm selection: tmux pipes its mouse selection to
+    /// pbcopy (not show-buffer, which returns the newest buffer and a pane
+    /// can add its own, e.g. via OSC 52). No-op without a selection.
+    func copySelection(session: String) {
+        run(["if-shell", "-F", "-t", session, "#{selection_present}", "send-keys -X copy-pipe-and-cancel pbcopy"])
+    }
+
+    /// Typing after a mouse selection: leave copy mode so the key reaches the app.
+    func cancelCopyMode(session: String) {
+        run(["if-shell", "-F", "-t", session, "#{pane_in_mode}", "send-keys -X cancel"])
+    }
+
     func killSession(_ name: String) {
         run(["kill-session", "-t", name])
     }
