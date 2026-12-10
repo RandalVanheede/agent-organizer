@@ -37,6 +37,19 @@ private struct GeneralPreferencesView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+            Section("Parent folders") {
+                ForEach(store.autoAddParents, id: \.self) { parent in
+                    HStack {
+                        Text(parent.path.replacingOccurrences(of: NSHomeDirectory(), with: "~"))
+                        Spacer()
+                        Button("Stop") { appState.stopAutoAdd(parent) }
+                    }
+                }
+                Button("Add Parent Folder…") { appState.presentAddParentFolderPanel() }
+                Text("Each folder inside a parent is added to the sidebar; new ones show up next time the app comes to the front. Removing one from the sidebar keeps it out. Stop leaves added folders in place.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             Section("Remote folders") {
                 Toggle("Browser for remote agents", isOn: Binding(
                     get: { store.remoteBrowser },

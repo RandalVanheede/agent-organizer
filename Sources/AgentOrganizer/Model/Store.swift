@@ -49,6 +49,11 @@ final class Store {
     var activeTurnSessions: Set<String> = []
     /// User-changed shortcuts keyed by `ShortcutAction.rawValue`; absent = default.
     var shortcutOverrides: [String: KeyCombo] = [:]
+    /// Parent folders whose direct subfolders are added to the sidebar
+    /// automatically (`AppState.syncAutoAddParents`, at launch and on activation).
+    var autoAddParents: [URL] = []
+    /// Auto-added subfolders the user removed; never re-added (paths).
+    var autoAddIgnored: Set<String> = []
 
     private let fileURL: URL
 
@@ -89,6 +94,8 @@ final class Store {
         var appearance: AppAppearance?
         var activeTurnSessions: [String]?
         var shortcutOverrides: [String: KeyCombo]?
+        var autoAddParents: [URL]?
+        var autoAddIgnored: [String]?
     }
 
     func load() {
@@ -119,6 +126,8 @@ final class Store {
         appearance = state.appearance ?? .system
         activeTurnSessions = Set(state.activeTurnSessions ?? [])
         shortcutOverrides = state.shortcutOverrides ?? [:]
+        autoAddParents = state.autoAddParents ?? []
+        autoAddIgnored = Set(state.autoAddIgnored ?? [])
     }
 
     func save() {
@@ -146,7 +155,9 @@ final class Store {
             remoteBrowser: remoteBrowser,
             appearance: appearance,
             activeTurnSessions: activeTurnSessions.sorted(),
-            shortcutOverrides: shortcutOverrides
+            shortcutOverrides: shortcutOverrides,
+            autoAddParents: autoAddParents,
+            autoAddIgnored: autoAddIgnored.sorted()
         )
         guard let data = try? JSONEncoder().encode(state) else { return }
         try? data.write(to: fileURL, options: .atomic)
@@ -210,6 +221,10 @@ final class Store {
         }
         agents.removeAll { $0.folderID == folder.id }
         folders.removeAll { $0.id == folder.id }
+        // Removed by hand from an auto-add parent: don't bring it back on the next scan.
+        if !folder.isRemote, FileManager.default.fileExists(atPath: folder.path.path), autoAddParents.map(\.path).contains(folder.path.deletingLastPathComponent().path) {
+            autoAddIgnored.insert(folder.path.standardizedFileURL.path)
+        }
         save()
     }
 

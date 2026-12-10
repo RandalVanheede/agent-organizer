@@ -42,5 +42,17 @@ struct MainSplitView: View {
         } message: { folder in
             Text("This folder has \(appState.store.agents(in: folder.id).count) agent(s). They keep running in tmux unless you choose to kill them.")
         }
+        .alert(
+            appState.missingFolders.count == 1 ? "Folder no longer exists" : "\(appState.missingFolders.count) folders no longer exist",
+            isPresented: Binding(
+                get: { !appState.missingFolders.isEmpty },
+                set: { if !$0 { appState.removeMissingFolders() } } // Remove is the only way out
+            )
+        ) {
+            Button("Remove") {}
+        } message: {
+            Text(appState.missingFolders.map { $0.path.path.replacingOccurrences(of: NSHomeDirectory(), with: "~") }.joined(separator: "\n")
+                + "\n\nThey will be removed from the sidebar. Agents still running in them stay available under Unmanaged Sessions.")
+        }
     }
 }

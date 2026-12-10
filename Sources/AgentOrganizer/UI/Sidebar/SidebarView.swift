@@ -38,6 +38,8 @@ struct SidebarView: View {
                 Spacer()
                 Menu {
                     Button("Add Folder…") { appState.presentAddFolderPanel() }
+                    Button("Add Parent Folder…") { appState.presentAddParentFolderPanel() }
+                        .help("Adds every folder inside it, and new ones as they appear")
                     Button("Add Remote Folder…") { appState.presentAddRemoteFolderPanel() }
                 } label: {
                     Image(systemName: "plus")

@@ -165,6 +165,11 @@ final class AppState {
         wireControlClient()
         for folder in store.folders { watcher.watch(folder) }
         watcher.onChange = { [weak self] id in self?.handleFolderChanged(id) }
+        syncAutoAddParents()
+        DispatchQueue.main.async { [weak self] in self?.checkMissingFolders() } // after the window is up
+        NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.syncAutoAddParents(); self?.checkMissingFolders() }
+        }
         turnActive = Set(store.agents.filter { store.activeTurnSessions.contains($0.tmuxSession) }.map(\.id))
         hookWatcher.onEvent = { [weak self] event in self?.handleHookEvent(event) }
         hookWatcher.start()
@@ -772,6 +777,71 @@ final class AppState {
         if let lastAdded { selectFolder(lastAdded.id) }
     }
 
+    /// Picks parent folders (e.g. ~/projects) whose subfolders get added automatically.
+    func presentAddParentFolderPanel() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = true
+        panel.prompt = "Watch"
+        panel.message = "Choose a parent folder: each folder inside it is added to the sidebar, now and whenever new ones appear"
+        guard panel.runModal() == .OK else { return }
+        for url in panel.urls.map(\.standardizedFileURL) where !store.autoAddParents.map(\.path).contains(url.path) {
+            store.autoAddParents.append(url)
+        }
+        store.save()
+        syncAutoAddParents()
+    }
+
+    func stopAutoAdd(_ parent: URL) {
+        store.autoAddParents.removeAll { $0 == parent }
+        store.autoAddIgnored = store.autoAddIgnored.filter { URL(fileURLWithPath: $0).deletingLastPathComponent().path != parent.path }
+        store.save()
+    }
+
+    /// One non-recursive listing per parent; adds subfolders not yet in the
+    /// sidebar. Runs at launch and on app activation — no watcher.
+    func syncAutoAddParents() {
+        let known = Set(store.folders.filter { !$0.isRemote }.map { $0.path.standardizedFileURL.path })
+        let keys: [URLResourceKey] = [.isDirectoryKey, .isPackageKey]
+        for parent in store.autoAddParents {
+            let children = (try? FileManager.default.contentsOfDirectory(at: parent, includingPropertiesForKeys: keys, options: .skipsHiddenFiles)) ?? []
+            for child in children.sorted(by: { $0.path < $1.path }) {
+                let values = try? child.resourceValues(forKeys: Set(keys))
+                let path = child.standardizedFileURL.path
+                guard values?.isDirectory == true, values?.isPackage != true,
+                      !known.contains(path), !store.autoAddIgnored.contains(path),
+                      let folder = store.addFolder(url: child) else { continue }
+                watcher.watch(folder)
+            }
+        }
+    }
+
+    /// Local folders whose directory is gone; non-empty shows the Remove-only
+    /// alert in `MainSplitView` (a SwiftUI alert: an NSAlert run from here can
+    /// land inside a SwiftUI update and abort the app).
+    var missingFolders: [Folder] = []
+
+    /// Agents in missing folders keep running (they become Unmanaged Sessions).
+    /// Skips folders on an unmounted volume, which come back with the drive.
+    func checkMissingFolders() {
+        let fm = FileManager.default
+        let missing = store.folders.filter { folder in
+            // Only ENOENT: fileExists is also false for a TCC-denied folder (~/Documents etc.).
+            var st = stat()
+            guard !folder.isRemote, stat(folder.path.path, &st) != 0, errno == ENOENT else { return false }
+            let parts = folder.path.pathComponents // ["/", "Volumes", "<name>", …]
+            return !(parts.count > 2 && parts[1] == "Volumes" && !fm.fileExists(atPath: "/Volumes/\(parts[2])"))
+        }
+        if missing.map(\.id) != missingFolders.map(\.id) { missingFolders = missing }
+    }
+
+    func removeMissingFolders() {
+        let missing = missingFolders
+        missingFolders = []
+        for folder in missing where store.folder(folder.id) != nil { removeFolder(folder, killAgents: false) }
+    }
+
     /// HBY-13: a folder on another machine, reached over ssh. Uses the
     /// user's ssh setup as-is (config aliases, keys, agent).
     func presentAddRemoteFolderPanel() {
@@ -838,6 +908,7 @@ final class AppState {
             watcher.stopWatching(id)
             return
         }
+        if !FileManager.default.fileExists(atPath: folder.path.path) { checkMissingFolders(); if !missingFolders.isEmpty { return } }
         store.rescan(folder)
         if let updated = store.folder(id) { watcher.watch(updated) }
     }
