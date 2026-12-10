@@ -7,7 +7,18 @@ struct SidebarView: View {
     @Environment(AppState.self) private var appState
     @Binding var columnVisibility: NavigationSplitViewVisibility
 
-    private var visibleFolders: [Folder] { appState.sidebarFolders }
+    /// Type-to-filter: printable keys typed while the folder list has focus.
+    @State private var typedFilter = ""
+
+    private var visibleFolders: [Folder] {
+        let q = typedFilter.lowercased()
+        guard !q.isEmpty else { return appState.sidebarFolders }
+        // Searches every folder, including ones the open-agents filter hides.
+        // Name matches only (prefix/substring/fuzzy); path hits would match nearly everything.
+        return appState.sidebarFolders(openAgentsOnly: false).filter {
+            QuickOpenRanking.score(name: $0.displayName, path: "", query: q).map { $0 >= 2 } ?? false
+        }
+    }
 
     /// Folders grouped by machine; `sidebarFolders` already has the order.
     private var hostGroups: [(host: String?, folders: [Folder])] {
@@ -42,6 +53,7 @@ struct SidebarView: View {
             }
             .padding(.horizontal, 8)
             .frame(height: 34)
+            if !typedFilter.isEmpty { filterBar }
             folderList
             if appState.store.sidebarAgentsPanel { AgentsPanel() }
         }
@@ -52,7 +64,11 @@ struct SidebarView: View {
     private var folderList: some View {
         List(selection: Binding(
             get: { appState.selectedFolderID },
-            set: { appState.selectFolder($0) }
+            set: {
+                // Called synchronously from the table's event handling, so currentEvent is the cause.
+                appState.sidebarKeyboardNav = NSApp.currentEvent?.type == .keyDown
+                appState.selectFolder($0)
+            }
         )) {
             // Header is a plain (untagged, unselectable) row, not a section header:
             // sidebar section headers grow a hover collapse caret that shoves the
@@ -85,9 +101,37 @@ struct SidebarView: View {
         }
         .scrollContentBackground(.hidden)
         .listStyle(.sidebar)
+        .onKeyPress(phases: .down) { press in
+            if press.key == .escape, !typedFilter.isEmpty { typedFilter = ""; return .handled }
+            if press.key == .return {
+                typedFilter = ""
+                appState.sidebarKeyboardNav = false
+                if let agent = appState.selectedAgent { appState.cache.focus(agent.id) }
+                return .handled
+            }
+            if press.key == .delete, !typedFilter.isEmpty { typedFilter.removeLast(); return .handled }
+            guard press.modifiers.isDisjoint(with: [.command, .control, .option]),
+                  // Arrows/F-keys arrive as private-use scalars (U+F700…), not control characters.
+                  press.characters.unicodeScalars.allSatisfy({
+                      !CharacterSet.controlCharacters.contains($0) && !(0xF700...0xF8FF).contains($0.value)
+                  }),
+                  !press.characters.isEmpty, press.characters != " " || !typedFilter.isEmpty
+            else { return .ignored }
+            typedFilter += press.characters
+            return .handled
+        }
+        // The list turns ⌫ into a delete command before onKeyPress sees it.
+        .onDeleteCommand { if !typedFilter.isEmpty { typedFilter.removeLast() } }
         .overlay {
             if appState.store.folders.isEmpty {
                 EmptySidebarView()
+            } else if visibleFolders.isEmpty, !typedFilter.isEmpty {
+                Text("No folders match \u{201C}\(typedFilter)\u{201D}.")
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.secondary)
+                    .padding()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .allowsHitTesting(false)
             } else if visibleFolders.isEmpty {
                 Text(appState.store.shortcut(.quickOpen).map { "No folders with open agents. Press \($0.display) to open any folder." }
                      ?? "No folders with open agents.")
@@ -98,6 +142,27 @@ struct SidebarView: View {
                     .allowsHitTesting(false) // keep the header's filter toggle clickable
             }
         }
+    }
+
+    /// Shows what's been typed; Esc or the x clears it.
+    private var filterBar: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            Text(typedFilter).lineLimit(1)
+            Spacer()
+            Button { typedFilter = "" } label: {
+                Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+            .help("Clear filter (Esc)")
+            .accessibilityLabel("Clear filter")
+        }
+        .font(.callout)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.06)))
+        .padding(.horizontal, 10)
+        .padding(.bottom, 4)
     }
 }
 

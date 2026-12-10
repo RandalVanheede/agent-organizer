@@ -42,6 +42,9 @@ final class AppState {
     /// whenever it stops making sense (killed, or selection moves to a
     /// different folder) rather than left pointing at something stale.
     var splitAgentID: Agent.ID?
+    /// The sidebar selection last moved by keyboard (arrows): the terminal
+    /// leaves focus in the sidebar list until a click, ↩ or a tab change.
+    var sidebarKeyboardNav = false
 
     /// Kept fresh primarily by tmux control-mode's `%sessions-changed`
     /// event (near-instant); `startStatusPolling` also runs a slow fallback
@@ -360,6 +363,7 @@ final class AppState {
     }
 
     func selectAgent(_ agent: Agent) {
+        sidebarKeyboardNav = false
         selectedFolderID = agent.folderID
         activeAgentByFolder[agent.folderID] = agent.id
         if splitAgentID == agent.id { splitAgentID = nil }
@@ -402,9 +406,11 @@ final class AppState {
     /// Quick Open shows where you are even without agents. Ordered as drawn:
     /// this Mac first, then remote hosts A‑Z, by name within a host — so
     /// ⌘↑/⌘↓ never jumps between machines.
-    var sidebarFolders: [Folder] {
+    var sidebarFolders: [Folder] { sidebarFolders(openAgentsOnly: store.sidebarOpenAgentsOnly) }
+
+    func sidebarFolders(openAgentsOnly: Bool) -> [Folder] {
         var folders = store.sortedFolders()
-        if store.sidebarOpenAgentsOnly {
+        if openAgentsOnly {
             let withAgents = Set(store.agents.map(\.folderID))
             folders = folders.filter { withAgents.contains($0.id) || $0.id == selectedFolderID }
         }

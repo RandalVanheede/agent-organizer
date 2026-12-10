@@ -234,6 +234,7 @@ Preferences › Shortcuts rebinds every app command (Add Folder, New Agent/Shell
 - **Tab subtitle** shows path/branch only; CPU/memory moved to the tooltip and appear on the tab (orange) only when ≥ 50 % CPU or ≥ 1 GB.
 - **Undoable kill** (8 s toast) and a **Session ended** card (Restart / Close Tab) for dead panes.
 - **Filter** ("folders with agents only") is a toggle in the Folders section header; the selected folder always stays listed.
+- **Type to filter**: typing while the folder list has focus filters it by folder name (`QuickOpenRanking.score`, name matches only) across *all* folders, including ones the agents filter hides; a bar above the list shows the text, ⌫ edits, Esc or its × clears, ↩ clears it (the selected folder stays open) and focuses its agent's terminal. Arrowing through the list (filtered or not) keeps focus in the sidebar: the selection setter records `AppState.sidebarKeyboardNav` from `NSApp.currentEvent`, and `TerminalHostView` (whose `updateNSView` runs on every status redraw) skips its focus grab while that is set and the table is first responder; a click, ↩ or `selectAgent` clears it. View-local, not persisted.
 - **Quick Open** (⌘P, `quickOpen`; replaces the unused Print item): fuzzy folder search over *all* folders regardless of the filter. Ranking in `QuickOpenRanking` (name prefix > substring > letters-in-order > path), self-checked in debug builds.
 
 ### Agent Huddle

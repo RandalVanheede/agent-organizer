@@ -75,7 +75,8 @@ private struct AgentPane: View {
                 cwd: cwd,
                 tmux: tmux,
                 cache: appState.cache,
-                remoteHost: folder.host
+                remoteHost: folder.host,
+                keepSidebarFocus: appState.sidebarKeyboardNav
             )
             .id("\(agent.id)-\(appState.terminalEpochs[agent.id] ?? 0)")
             .overlay {

@@ -11,6 +11,7 @@ struct TerminalHostView: NSViewRepresentable {
     let tmux: TmuxController
     let cache: TerminalCache
     var remoteHost: String? = nil
+    var keepSidebarFocus = false
 
     func makeNSView(context: Context) -> TerminalContainerView {
         TerminalContainerView()
@@ -29,9 +30,15 @@ struct TerminalHostView: NSViewRepresentable {
             container.addSubview(terminalView)
             terminalView.frame = container.bounds
         }
+        let keepSidebarFocus = keepSidebarFocus
         DispatchQueue.main.async {
             terminalView.needsDisplay = true
-            container.window?.makeFirstResponder(terminalView)
+            // Arrowing through the sidebar list keeps focus there (this runs on every
+            // status redraw too); a click or ↩ (SidebarView) moves it here. Checked
+            // here, not above: a freshly made container has no window yet.
+            guard let window = container.window else { return }
+            if keepSidebarFocus && window.firstResponder is NSTableView { return }
+            window.makeFirstResponder(terminalView)
         }
     }
 }

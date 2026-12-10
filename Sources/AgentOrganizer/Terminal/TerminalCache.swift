@@ -62,6 +62,10 @@ final class TerminalCache {
         NSFontManager.shared.font(withFamily: $0, traits: [], weight: 5, size: 13)?.isFixedPitch == true
     }
 
+    func focus(_ agentID: Agent.ID) {
+        if let view = views[agentID] { view.window?.makeFirstResponder(view) }
+    }
+
     func hasView(for agentID: Agent.ID) -> Bool {
         views[agentID] != nil
     }
