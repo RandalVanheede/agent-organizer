@@ -310,29 +310,18 @@ private struct AgentTabView: View {
 private struct RunningIndicator: View {
     let animated: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var atEnd = false
 
     var body: some View {
         let moving = animated && !reduceMotion
-        GeometryReader { geo in
-            let segment = geo.size.width * 0.3
-            ZStack(alignment: .leading) {
-                Capsule().fill(AgentStatus.running.color.opacity(moving ? 0.25 : 0.7))
-                if moving {
-                    Capsule()
-                        .fill(AgentStatus.running.color)
-                        .frame(width: segment)
-                        .offset(x: atEnd ? geo.size.width - segment : 0)
-                }
+        ZStack(alignment: .leading) {
+            Capsule().fill(AgentStatus.running.color.opacity(moving ? 0.25 : 0.7))
+            if moving {
+                LoopIndicator(kind: .slider, color: AgentStatus.running.color)
             }
         }
         .frame(height: 2)
         .padding(.horizontal, 8)
         .clipped()
         .accessibilityHidden(true)
-        .onAppear {
-            guard moving else { return }
-            withAnimation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true)) { atEnd = true }
-        }
     }
 }

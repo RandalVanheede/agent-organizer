@@ -72,18 +72,10 @@ private struct Spinner: View {
     let color: Color
     let size: CGFloat
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var spinning = false
 
     var body: some View {
-        Circle()
-            .trim(from: 0, to: 0.7)
-            .stroke(color, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+        LoopIndicator(kind: .spinner, color: color, animated: !reduceMotion)
             .frame(width: size + 2, height: size + 2)
-            // Scoped to the rotation: a plain `.animation(value:)` also repeats the first layout move forever.
-            .animation(reduceMotion ? nil : .linear(duration: 1.2).repeatForever(autoreverses: false)) {
-                $0.rotationEffect(.degrees(spinning ? 360 : 0))
-            }
-            .onAppear { spinning = true }
     }
 }
 
